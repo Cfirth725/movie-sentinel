@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/Cfirth725/movie-sentinel/pkg/database"
 	"github.com/Cfirth725/movie-sentinel/pkg/metadata"
 	"github.com/Cfirth725/movie-sentinel/pkg/models"
+	"github.com/Cfirth725/movie-sentinel/pkg/parser"
 )
 
 // ====================================================================
@@ -101,13 +103,22 @@ func (e *IngestionEngine) worker(workerID int) {
 
 // processPayload handles the core transactional tracking sequence.
 func (e *IngestionEngine) processPayload(workerID int, payload models.MovieIngestPayload) {
-	title := payload.MovieTitle
+	// Normalize the movie entry to extract clean title and physical release year
+	normalized := parser.NormalizeMovieEntry(payload.MovieTitle)
+	title := normalized.BaseTitle
 	if title == "" {
 		slog.Error("[ERROR] Processing exception: payload text string resolves to empty title token",
 			"subsystem", "engine",
 			"worker_id", workerID,
+			"raw_input", payload.MovieTitle,
 		)
 		return
+	}
+
+	// Use extracted year if payload year was not explicitly defined
+	finalYear := payload.ReleaseYear
+	if finalYear == 0 {
+		finalYear = normalized.ReleaseYear
 	}
 
 	// 1. Log the incoming ingest event straight into our staging tables
@@ -182,18 +193,40 @@ func (e *IngestionEngine) processPayload(workerID int, payload models.MovieInges
 			goto updateProgress
 		}
 
-		// ====================================================================
-		// NOTE: External metadata clients (TMDB / IMDB integrations) will plug in here.
-		// For now, we seed a fallback metadata catalog record directly on a cache-miss.
-		// ====================================================================
-		placeholderExternalID := fmt.Sprintf("TEMP_MOVIE_%d", time.Now().UnixNano())
+		// Hit the real TMDB client
+		searchEnvelope, err := e.tmdbClient.SearchMovie(title)
+		if err != nil {
+			slog.Warn("[REALTIME] Upstream metadata synchronization network request dropped", "subsystem", "engine", "title", title, "error", err.Error())
+			return
+		}
+
+		if len(searchEnvelope.Results) == 0 {
+			slog.Warn("[REALTIME] External match pass returned clean zero bounds", "subsystem", "engine", "title", title)
+			return
+		}
+
+		topCandidate := searchEnvelope.Results[0]
+		details, err := e.tmdbClient.GetMovieDetails(topCandidate.ID)
+		if err != nil {
+			slog.Error("[ERROR] Upstream metadata specification pull failure", "subsystem", "engine", "movie_id", topCandidate.ID, "error", err.Error())
+			return
+		}
+
+		// Parse TMDB release date to extract year (Format: "YYYY-MM-DD")
+		parsedYear := finalYear
+		if len(details.ReleaseDate) >= 4 {
+			if yr, err := strconv.Atoi(details.ReleaseDate[:4]); err == nil {
+				parsedYear = yr
+			}
+		}
+
 		insertedID, err := database.InsertMovieCatalog(
 			e.db,
-			placeholderExternalID,
+			strconv.FormatInt(details.ID, 10),
 			title,
-			title,
-			payload.ReleaseYear,
-			120, // Default baseline minutes
+			details.Title,
+			parsedYear,
+			details.Runtime,
 		)
 		if err != nil {
 			slog.Error("[ERROR] Cache mapping persistence layer fault", "subsystem", "engine", "title", title, "error", err.Error())
