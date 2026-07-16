@@ -30,3 +30,17 @@ type MovieRecommendationNode struct {
 	Rating              int          `json:"rating"` // Relational strength/score
 	MediaRecommendation MovieCatalog `json:"media_recommendation"`
 }
+
+// MovieIngestPayload represents a single unparsed movie record pushed to the ingestion flow.
+type MovieIngestPayload struct {
+	Username    string    `json:"-"`
+	Sentiment   int       `json:"-"`
+	MovieTitle  string    `json:"movie_title"`
+	ReleaseYear int       `json:"release_year"`
+	WatchedAt   time.Time `json:"watched_at"`
+}
+
+// MovieImportEnvelope holds a bulk array slice of movies streaming from routers or historical dumps.
+type MovieImportEnvelope struct {
+	Movies []MovieIngestPayload `json:"movies"`
+}
