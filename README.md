@@ -119,8 +119,9 @@ movie-sentinel/
 - [x] Introduce an **OS Signal Interceptor** to safely close background processes and enforce explicit SQLite WAL log file collapse during server shutdowns.
 
 ### Phase 4: Taste Analytical Intelligence (In Progress)
-- [ ] Establish database DAO functions to isolate unwatched bookmarked movies while tracking rewatch frequencies.
-- [ ] Expose an analytical intelligence endpoint (`GET /api/v1/analytics/taste`) to resolve movie-specific preference anchors.
+- [x] Establish database DAO functions to compile watch metrics and total runtime volume.
+- [x] Expose an analytical intelligence endpoint (`GET /api/v1/analytics/taste`) to resolve movie-specific preference anchors.
+- [x] Implement lightweight cinematic intelligence engine using strict 3-tier sentiment system.
 - [ ] Implement a cinematic joint-viewing recommendation endpoint (`GET /api/v1/recommendations/shared`) utilizing clean relational integer arithmetic aggregation.
 
 ### Phase 5: Containerization & Code Standardization (Pending)

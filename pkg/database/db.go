@@ -223,7 +223,7 @@ func InsertMovieCatalog(db *sql.DB, externalID, cacheKey, title string, releaseY
 // GetUserMovieProfiles compiles watch progress and engagement statistics for a user's movie history.
 func GetUserMovieProfiles(db *sql.DB, userID int64) ([]models.UserMovieProgress, error) {
 	query := `
-		SELECT movie_id, times_watched, rating, sentiment, last_watched_at
+		SELECT movie_id, times_watched, sentiment, last_watched_at
 		FROM movie_watch_progress
 		WHERE user_id = ?;`
 
@@ -238,7 +238,8 @@ func GetUserMovieProfiles(db *sql.DB, userID int64) ([]models.UserMovieProgress,
 		var log models.UserMovieProgress
 		var lastWatchedStr string
 
-		err := rows.Scan(&log.MovieID, &log.TimesWatched, &log.Rating, &log.Sentiment, &lastWatchedStr)
+		// Scan directly into the updated struct fields
+		err := rows.Scan(&log.MovieID, &log.TimesWatched, &log.Sentiment, &lastWatchedStr)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan movie progress row: %w", err)
 		}

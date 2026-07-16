@@ -32,7 +32,6 @@ type UserMovieProgress struct {
 	UserID       int64     `json:"user_id"`
 	MovieID      int64     `json:"movie_id"`
 	TimesWatched int       `json:"times_watched"` // Track rewatches naturally
-	Rating       int       `json:"rating"`        // Score from 1 to 10
 	Sentiment    int       `json:"sentiment"`     // Unified Sentinel Suite metric (-1: Dislike, 0: Neutral, 1: Like)
 	LastWatched  time.Time `json:"last_watched_at"`
 }
@@ -62,6 +61,27 @@ type MovieImportEnvelope struct {
 // MovieRecommendationNode wraps dynamic recommendation suggestions populated
 // by the shared intelligence engine.
 type MovieRecommendationNode struct {
-	Rating              int          `json:"rating"` // Relational strength/score
+	MatchStrength       int          `json:"match_strength"` // Computed recommendation weight or confidence
 	MediaRecommendation MovieCatalog `json:"media_recommendation"`
+}
+
+// MovieAnchor represents a top-tier cinematic entry matching positive sentiment (+1).
+type MovieAnchor struct {
+	MovieID      int64  `json:"movie_id"`
+	ExternalID   string `json:"external_id"`
+	Title        string `json:"title"`
+	ReleaseYear  int    `json:"release_year"`
+	RuntimeMins  int    `json:"runtime_minutes"`
+	Sentiment    int    `json:"sentiment"` // 1: Super Thumbs Up 👑
+	TimesWatched int    `json:"times_watched"`
+}
+
+// MovieTasteProfile aggregates calculated movie statistics, watch runtimes, and catalog anchors.
+type MovieTasteProfile struct {
+	UserID             int64         `json:"user_id"`
+	Username           string        `json:"username"`
+	TotalMoviesWatched int           `json:"total_movies_watched"`
+	TotalWatchTimeMins int           `json:"total_watch_time_minutes"`
+	MasterpieceAnchors []MovieAnchor `json:"masterpiece_anchors"`
+	GeneratedAt        time.Time     `json:"generated_at"`
 }
