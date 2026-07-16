@@ -1,6 +1,19 @@
+// Package models encapsulates the core domain types, bulk payload envelopes,
+// API request/response frames, and database transfer objects used throughout the system.
 package models
 
 import "time"
+
+// ====================================================================
+//          -- CORE SUITE IDENTITY & DATABASE MODELS --
+// ====================================================================
+
+// User captures the unified system identity profile mapping shared across the suite.
+type User struct {
+	ID        int64     `json:"id"`
+	Username  string    `json:"username"`
+	CreatedAt time.Time `json:"created_at"`
+}
 
 // MovieCatalog represents the normalized metadata for a unique movie.
 // It acts as a local cache layer to shield external TMDB/IMDB API queries.
@@ -24,12 +37,9 @@ type UserMovieProgress struct {
 	LastWatched  time.Time `json:"last_watched_at"`
 }
 
-// MovieRecommendationNode wraps dynamic recommendation suggestions populated
-// by the shared intelligence engine.
-type MovieRecommendationNode struct {
-	Rating              int          `json:"rating"` // Relational strength/score
-	MediaRecommendation MovieCatalog `json:"media_recommendation"`
-}
+// ====================================================================
+//                  -- INGESTION CHANNEL PAYLOADS --
+// ====================================================================
 
 // MovieIngestPayload represents a single unparsed movie record pushed to the ingestion flow.
 type MovieIngestPayload struct {
@@ -43,4 +53,15 @@ type MovieIngestPayload struct {
 // MovieImportEnvelope holds a bulk array slice of movies streaming from routers or historical dumps.
 type MovieImportEnvelope struct {
 	Movies []MovieIngestPayload `json:"movies"`
+}
+
+// ====================================================================
+//              -- PROGRAMMATIC TASTE ANALYTICS --
+// ====================================================================
+
+// MovieRecommendationNode wraps dynamic recommendation suggestions populated
+// by the shared intelligence engine.
+type MovieRecommendationNode struct {
+	Rating              int          `json:"rating"` // Relational strength/score
+	MediaRecommendation MovieCatalog `json:"media_recommendation"`
 }

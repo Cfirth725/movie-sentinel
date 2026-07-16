@@ -1,12 +1,14 @@
+// Package database manages persistent SQLite transaction handles, configurations,
+// and domain-specific data access objects across the tracking suite.
 package database
 
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/Cfirth725/movie-sentinel/pkg/models"
@@ -14,18 +16,17 @@ import (
 )
 
 // ====================================================================
-//       -- SYSTEM CONFIGURATION MODELS & UTILITIES --
+//       -- SUBSYSTEM CONFIGURATION & BOOTSTRAPPING ENGINE --
 // ====================================================================
 
-// Config holds local environments parameters for database file-locks
-// and server port configurations.
+// Config holds local environment parameters parsed from disk.
 type Config struct {
 	Port         string `json:"PORT"`
 	DatabasePath string `json:"DATABASE_PATH"`
 	WALMode      bool   `json:"SQLITE_WAL_MODE"`
 }
 
-// LoadConfig reads configuration parameters from a local JSON file.
+// LoadConfig opens a target JSON file and decodes its environment properties.
 func LoadConfig(path string) (*Config, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -40,36 +41,96 @@ func LoadConfig(path string) (*Config, error) {
 	return &config, nil
 }
 
-// ====================================================================
-//          -- DATABASE INITIALIZATION ENGINE --
-// ====================================================================
+// InitDatabase opens a persistent connection handle to the target SQLite file,
+// forces Write-Ahead Logging concurrency parameters, and executes table scaffolding.
+func InitDatabase(dbPath string, schemaPath string) (*sql.DB, error) {
+	slog.Info("[INIT] Initializing persistent storage subsystem...",
+		"subsystem", "database",
+		"target_path", dbPath,
+	)
 
-// InitDatabase establishes an optimized connection pool to our SQLite instance,
-// optionally activating Write-Ahead-Logging (WAL) mode to protect concurrent access.
-func InitDatabase(dbPath string, useWAL bool) (*sql.DB, error) {
-	slog.Debug("[INIT] Establishing native SQLite connection channel", "path", dbPath)
-
-	db, err := sql.Open("sqlite3", dbPath)
+	// Open SQLite with performance-tuned defaults for local systems matching the suite
+	connStr := dbPath + "?_journal_mode=WAL&_sync=NORMAL&_foreign_keys=on"
+	db, err := sql.Open("sqlite3", connStr)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open sqlite database file: %w", err)
+		slog.Error("[ERROR] Failed to establish physical database transport layer pointer",
+			"subsystem", "database",
+			"error", err.Error(),
+		)
+		return nil, fmt.Errorf("failed to open persistent database instance: %w", err)
 	}
 
 	// Guard connection configuration limits to prevent multi-process locking on SQLite
 	db.SetMaxOpenConns(1)
 
-	if useWAL {
-		slog.Debug("[INIT] Enabling High-Concurrency Write-Ahead-Logging (WAL) mode")
-		if _, err := db.Exec("PRAGMA journal_mode=WAL;"); err != nil {
-			return nil, fmt.Errorf("failed to activate write-ahead-logging (WAL): %w", err)
-		}
+	// Verify database connection is alive before launching migrations
+	if err := db.Ping(); err != nil {
+		slog.Error("[ERROR] Persistent connection verification ping failed",
+			"subsystem", "database",
+			"error", err.Error(),
+		)
+		db.Close()
+		return nil, fmt.Errorf("database ping validation failure: %w", err)
 	}
 
+	slog.Info("[INIT] Storage connection verified, synchronizing schema extension layers",
+		"subsystem", "database",
+		"schema_path", schemaPath,
+	)
+
+	// Read local schema file rules
+	schemaBytes, err := os.ReadFile(schemaPath)
+	if err != nil {
+		slog.Error("[ERROR] Failed to read schema file map from persistent disk storage",
+			"subsystem", "database",
+			"schema_path", schemaPath,
+			"error", err.Error(),
+		)
+		db.Close()
+		return nil, fmt.Errorf("failed to load schema execution instructions from target file: %w", err)
+	}
+
+	// Execute schema migration
+	if _, err := db.Exec(string(schemaBytes)); err != nil {
+		slog.Error("[ERROR] Failed to execute relational schema synchronization scripts",
+			"subsystem", "database",
+			"error", err.Error(),
+		)
+		db.Close()
+		return nil, fmt.Errorf("failed to apply schema extension parameters to database file: %w", err)
+	}
+
+	slog.Info("[OK] Database engine layout verified, active suite tracking extensions initialized",
+		"subsystem", "database",
+	)
 	return db, nil
 }
 
 // ====================================================================
-//          -- DATABASE ACCESS OBJECTS (DAOs) --
+//          -- DATABASE ACCESS OBJECTS (DAO LAYER) --
 // ====================================================================
+
+// GetUserByUsername checks the shared database identity table for an active account profile.
+// It returns a nil model pointer if the user account record does not exist.
+func GetUserByUsername(db *sql.DB, username string) (*models.User, error) {
+	var user models.User
+	query := `SELECT id, username, created_at FROM users WHERE username = ?;`
+
+	err := db.QueryRow(query, username).Scan(&user.ID, &user.Username, &user.CreatedAt)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil // Return explicit nil safely if profile is missing
+		}
+		slog.Error("[ERROR] Identity catalog verification lookup query execution error",
+			"subsystem", "database",
+			"target_username", username,
+			"error", err.Error(),
+		)
+		return nil, fmt.Errorf("failed to execute username identity scan transaction: %w", err)
+	}
+
+	return &user, nil
+}
 
 // GetMovieByTitle queries the movie_catalog cache using case-insensitive loose title matching.
 // Returns a pointer to models.MovieCatalog, or nil if no local cache hit is scored.
@@ -91,7 +152,7 @@ func GetMovieByTitle(db *sql.DB, cleanTitle string) (*models.MovieCatalog, error
 		&m.RuntimeMins,
 		&updatedAtStr,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		slog.Debug("[REALTIME] Cache MISS: Storage catalog search scored zero hits", "title", cleanTitle)
 		return nil, nil
 	}
@@ -119,7 +180,7 @@ func GetMovieByTitle(db *sql.DB, cleanTitle string) (*models.MovieCatalog, error
 func InsertMovieCatalog(db *sql.DB, externalID, cacheKey, title string, releaseYear, runtimeMins int) (int64, error) {
 	query := `
 		INSERT INTO movie_catalog (external_id, cache_key, title, release_year, runtime_minutes, updated_at)
-		VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+		VALUES (?, LOWER(?), ?, ?, ?, CURRENT_TIMESTAMP)
 		ON CONFLICT(external_id) DO UPDATE SET
 			cache_key = COALESCE(movie_catalog.cache_key, excluded.cache_key),
 			title = excluded.title,
@@ -127,10 +188,14 @@ func InsertMovieCatalog(db *sql.DB, externalID, cacheKey, title string, releaseY
 			runtime_minutes = excluded.runtime_minutes,
 			updated_at = CURRENT_TIMESTAMP;`
 
-	normalizedKey := strings.ToLower(cacheKey)
-
-	res, err := db.Exec(query, externalID, normalizedKey, title, releaseYear, runtimeMins)
+	res, err := db.Exec(query, externalID, cacheKey, title, releaseYear, runtimeMins)
 	if err != nil {
+		slog.Error("[ERROR] Upstream provider metadata cache persistence operation failed",
+			"subsystem", "database",
+			"external_id", externalID,
+			"cache_key", cacheKey,
+			"error", err.Error(),
+		)
 		return 0, fmt.Errorf("failed to upsert movie metadata: %w", err)
 	}
 

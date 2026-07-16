@@ -39,8 +39,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Initialize the SQLite database connection with WAL mode enabled
-	db, err := database.InitDatabase(config.DatabasePath, config.WALMode)
+	// Initialize the SQLite database connection with WAL mode enabled and auto-apply migrations
+	db, err := database.InitDatabase(config.DatabasePath, "pkg/database/schema.sql")
 	if err != nil {
 		slog.Error("[ERROR] Critical storage instantiation failure: pipeline blocked",
 			"subsystem", "database",

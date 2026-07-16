@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Cfirth725/movie-sentinel/pkg/database"
+	"github.com/Cfirth725/movie-sentinel/pkg/metadata"
 	"github.com/Cfirth725/movie-sentinel/pkg/models"
 )
 
@@ -24,6 +25,7 @@ import (
 // background database workers, decoupling the API from the storage layer.
 type IngestionEngine struct {
 	db          *sql.DB
+	tmdbClient  *metadata.TmdbClient
 	queue       chan models.MovieIngestPayload
 	workerCount int
 	wg          sync.WaitGroup
@@ -33,10 +35,11 @@ type IngestionEngine struct {
 }
 
 // NewIngestionEngine constructs the core pipeline component, initializing the thread-safe
-// buffered channel.
-func NewIngestionEngine(db *sql.DB, workerCount int) *IngestionEngine {
+// buffered channel and binding the upstream metadata client.
+func NewIngestionEngine(db *sql.DB, client *metadata.TmdbClient, workerCount int) *IngestionEngine {
 	return &IngestionEngine{
 		db:          db,
+		tmdbClient:  client,
 		queue:       make(chan models.MovieIngestPayload, 10000),
 		workerCount: workerCount,
 	}
