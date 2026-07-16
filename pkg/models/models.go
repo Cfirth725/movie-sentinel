@@ -27,6 +27,6 @@ type UserMovieProgress struct {
 // MovieRecommendationNode wraps dynamic recommendation suggestions populated
 // by the shared intelligence engine.
 type MovieRecommendationNode struct {
-	Rating             int          `json:"rating"` // Relational strength/score
+	Rating              int          `json:"rating"` // Relational strength/score
 	MediaRecommendation MovieCatalog `json:"media_recommendation"`
 }
