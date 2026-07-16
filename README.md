@@ -91,9 +91,11 @@ movie-sentinel/
 │   │   └── engine.go        # Asynchronous worker pools, buffer queues, & HTTP gateway routines
 │   ├── metadata/
 │   │   └── client.go        # Outbound TMDB REST client featuring authenticated bearer contexts
-│   └── models/
-│       ├── tmdb.go          # Upstream REST API JSON DTO payload data shapes
-│       └── movies.go        # Local domain core, analytical, and ingestion transaction models
+│   ├── models/
+│   │   ├── tmdb.go          # Upstream REST API JSON DTO payload data shapes
+│   │   └── movies.go        # Local domain core, analytical, and ingestion transaction models
+│   └── parser/
+│       └── regex.go         # Regex-based movie title normalizer & year extraction engine
 ├── config.json              # Local execution configurations (Port, path targets, secret auth strings)
 └── README.md                # Project roadmap & technical specification
 ```
@@ -105,6 +107,7 @@ movie-sentinel/
 - [x] Configure local environment bridging via `config.json` targeting the shared database file.
 
 ### Phase 2: Metadata Matching & Parsing (Completed)
+- [x] Author regex title normalizer to cleanly strip structural tokens and isolate base movie names.
 - [x] Build robust database schema extensions omitting strict status constraints for crowd-sourced metadata resilience.
 - [x] Model core data access objects (DAOs) and wire shapes separated across cleanly mapped package structures.
 - [x] Implement outbound REST pipeline with robust 10-second thread protection timeouts and header injection profiles.
